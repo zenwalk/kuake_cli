@@ -3,12 +3,28 @@ package main
 import (
 	"errors"
 	"testing"
+
+	"github.com/zhangjingwei/kuake_cli/sdk"
 )
 
 type fakeDownloadURLClient struct {
 	gotFID string
 	url    string
 	err    error
+}
+
+type fakeDownloadFileClient struct {
+	fakeDownloadURLClient
+	destPath string
+}
+
+func (client *fakeDownloadFileClient) DownloadFile(
+	fid, destPath, fileName string,
+	progressCallback func(*sdk.DownloadProgress),
+) error {
+	client.gotFID = fid
+	client.destPath = destPath
+	return client.err
 }
 
 func (client *fakeDownloadURLClient) GetDownloadURL(fid string) (string, error) {
@@ -55,5 +71,18 @@ func TestGetDownloadURLByFIDReturnsAPIError(t *testing.T) {
 
 	if result.Success || result.Code != "DOWNLOAD_URL_ERROR" {
 		t.Fatalf("expected DOWNLOAD_URL_ERROR, got %#v", result)
+	}
+}
+
+func TestDownloadFileByFIDCallsDirectDownload(t *testing.T) {
+	client := &fakeDownloadFileClient{}
+
+	result := downloadFileByFID(client, "file-fid", "/tmp/piece")
+
+	if !result.Success {
+		t.Fatalf("expected success, got %#v", result)
+	}
+	if client.gotFID != "file-fid" || client.destPath != "/tmp/piece" {
+		t.Fatalf("download called with fid=%q dest=%q", client.gotFID, client.destPath)
 	}
 }

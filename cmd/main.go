@@ -214,7 +214,7 @@ Commands:
                               Use --stream to output one JSON per line for pipeline mode
   info <path>                 Get file/folder info (supports pipe mode)
   download <path> [dest]      Get file download URL, or download to local file if dest given (supports pipe mode)
-  download-fid <fid>          Get a download URL directly by FID without resolving a path (supports pipe mode)
+	  download-fid <fid> [dest]   Get a download URL, or download by FID if dest is given (supports pipe mode)
   upload <file> <dest> [--max_upload_parallel N]
                               Upload file (all parameters must be quoted)
   create <name> <pdir>        Create folder (use "/" for root)
@@ -245,7 +245,8 @@ Examples:
   kuake download "/file.txt"
   kuake download "/file.txt" .
   kuake download "/file.txt" ./local.zip
-  kuake download-fid "fc36caac985b4baba3e2878be9d498fd"
+	  kuake download-fid "fc36caac985b4baba3e2878be9d498fd"
+	  kuake download-fid "fc36caac985b4baba3e2878be9d498fd" /tmp/file.bin
   kuake upload "file.txt" "/folder/file.txt"
   kuake upload "file.txt" "/folder/file.txt" --max_upload_parallel 4
   kuake create "folder" "/"
@@ -1309,14 +1310,49 @@ func handleDownloadByFID(client downloadURLByFIDClient, args []string) *CLIResul
 		return nil
 	}
 
-	if len(args) != 1 {
+	if len(args) < 1 || len(args) > 2 {
 		return &CLIResult{
 			Success: false,
 			Code:    "INVALID_ARGS",
-			Message: "Usage: download-fid <fid> or use pipe mode",
+			Message: "Usage: download-fid <fid> [dest] or use pipe mode",
 		}
 	}
+	if len(args) == 2 {
+		return downloadFileByFID(client, args[0], args[1])
+	}
 	return getDownloadURLByFID(client, args[0])
+}
+
+type downloadFileByFIDClient interface {
+	downloadURLByFIDClient
+	DownloadFile(fid, destPath, fileName string, progressCallback func(*sdk.DownloadProgress)) error
+}
+
+func downloadFileByFID(client downloadURLByFIDClient, fid, destPath string) *CLIResult {
+	downloader, ok := client.(downloadFileByFIDClient)
+	if !ok {
+		return &CLIResult{Success: false, Code: "DOWNLOAD_ERROR", Message: "download client is unavailable"}
+	}
+	fid = strings.TrimSpace(fid)
+	if fid == "" {
+		return &CLIResult{Success: false, Code: "INVALID_FID", Message: "fid must not be empty"}
+	}
+	if strings.TrimSpace(destPath) == "" {
+		return &CLIResult{Success: false, Code: "INVALID_DEST", Message: "dest must not be empty"}
+	}
+	if err := downloader.DownloadFile(fid, destPath, "download", nil); err != nil {
+		return &CLIResult{
+			Success: false,
+			Code:    "DOWNLOAD_ERROR",
+			Message: fmt.Sprintf("download failed: %v", err),
+		}
+	}
+	return &CLIResult{
+		Success: true,
+		Code:    "OK",
+		Message: "File downloaded successfully",
+		Data:    map[string]interface{}{"fid": fid, "local_path": destPath},
+	}
 }
 
 func getDownloadURLByFID(client downloadURLByFIDClient, fid string) *CLIResult {
