@@ -134,6 +134,8 @@ func main() {
 		result = handleInfo(client, args)
 	case "download":
 		result = handleDownload(client, args)
+	case "download-fid":
+		result = handleDownloadByFID(client, args)
 	case "upload":
 		result = handleUpload(client, args)
 	case "create":
@@ -212,6 +214,7 @@ Commands:
                               Use --stream to output one JSON per line for pipeline mode
   info <path>                 Get file/folder info (supports pipe mode)
   download <path> [dest]      Get file download URL, or download to local file if dest given (supports pipe mode)
+  download-fid <fid>          Get a download URL directly by FID without resolving a path (supports pipe mode)
   upload <file> <dest> [--max_upload_parallel N]
                               Upload file (all parameters must be quoted)
   create <name> <pdir>        Create folder (use "/" for root)
@@ -242,6 +245,7 @@ Examples:
   kuake download "/file.txt"
   kuake download "/file.txt" .
   kuake download "/file.txt" ./local.zip
+  kuake download-fid "fc36caac985b4baba3e2878be9d498fd"
   kuake upload "file.txt" "/folder/file.txt"
   kuake upload "file.txt" "/folder/file.txt" --max_upload_parallel 4
   kuake create "folder" "/"
@@ -271,6 +275,9 @@ Pipeline Mode:
     
     # List files and get download URLs
     kuake list "/documents" --stream | kuake download
+
+    # Get download URLs directly from FIDs without path lookup
+    printf '%%s\n' '{"fid":"fc36caac985b4baba3e2878be9d498fd"}' | kuake download-fid
     
     # List files, filter with jq, then delete
     kuake list "/" --stream | jq -r 'select(.size > 1000000) | .path' | kuake delete
@@ -563,7 +570,7 @@ func handleUpload(client *sdk.QuarkClient, args []string) *CLIResult {
 func handleList(client *sdk.QuarkClient, args []string) *CLIResult {
 	dirPath := "/"
 	streamMode := false
-	
+
 	// 解析参数，支持 --stream 选项
 	var filteredArgs []string
 	for i, arg := range args {
@@ -646,7 +653,7 @@ func handleInfo(client *sdk.QuarkClient, args []string) *CLIResult {
 				// 只有 fid 时，尝试直接使用（某些 API 可能支持）
 				targetPath = fid
 			}
-			
+
 			if targetPath == "" {
 				return &CLIResult{
 					Success: false,
@@ -911,7 +918,7 @@ func handleDelete(client *sdk.QuarkClient, args []string) *CLIResult {
 				// 尝试直接使用 fid 作为路径（某些情况下可能有效）
 				targetPath = fid
 			}
-			
+
 			if targetPath == "" {
 				return &CLIResult{
 					Success: false,
@@ -1058,7 +1065,7 @@ func handleDownload(client *sdk.QuarkClient, args []string) *CLIResult {
 				// 只有 fid 时，尝试直接使用
 				targetPath = fid
 			}
-			
+
 			if targetPath == "" {
 				return &CLIResult{
 					Success: false,
@@ -1283,6 +1290,57 @@ func handleDownload(client *sdk.QuarkClient, args []string) *CLIResult {
 		Code:    "OK",
 		Message: "Download URL retrieved successfully",
 		Data:    map[string]interface{}{"fid": fid, "path": path, "download_url": downloadURL},
+	}
+}
+
+type downloadURLByFIDClient interface {
+	GetDownloadURL(fid string) (string, error)
+}
+
+// handleDownloadByFID returns a temporary download URL without resolving a remote path.
+func handleDownloadByFID(client downloadURLByFIDClient, args []string) *CLIResult {
+	if hasStdinData() {
+		processStdinLines(func(path, fid string) *CLIResult {
+			if fid == "" {
+				fid = path
+			}
+			return getDownloadURLByFID(client, fid)
+		})
+		return nil
+	}
+
+	if len(args) != 1 {
+		return &CLIResult{
+			Success: false,
+			Code:    "INVALID_ARGS",
+			Message: "Usage: download-fid <fid> or use pipe mode",
+		}
+	}
+	return getDownloadURLByFID(client, args[0])
+}
+
+func getDownloadURLByFID(client downloadURLByFIDClient, fid string) *CLIResult {
+	fid = strings.TrimSpace(fid)
+	if fid == "" {
+		return &CLIResult{
+			Success: false,
+			Code:    "INVALID_FID",
+			Message: "fid must not be empty",
+		}
+	}
+	downloadURL, err := client.GetDownloadURL(fid)
+	if err != nil {
+		return &CLIResult{
+			Success: false,
+			Code:    "DOWNLOAD_URL_ERROR",
+			Message: fmt.Sprintf("failed to get download URL: %v", err),
+		}
+	}
+	return &CLIResult{
+		Success: true,
+		Code:    "OK",
+		Message: "Download URL retrieved successfully",
+		Data:    map[string]interface{}{"fid": fid, "download_url": downloadURL},
 	}
 }
 

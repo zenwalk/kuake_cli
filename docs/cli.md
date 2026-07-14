@@ -66,6 +66,7 @@ kuake [options] <command> [arguments...]
 | `list [path] [--stream]` | 列出目录内容（默认: "/"），使用 `--stream` 输出流式 JSON 用于管道模式 | `kuake list "/"` 或 `kuake list "/" --stream` |
 | `info <path>` | 获取文件/文件夹信息（支持管道模式） | `kuake info "/file.txt"` |
 | `download <path> [dest]` | 获取文件下载链接或下载到本地（支持管道模式） | `kuake download "/file.txt"` 或 `kuake download "/file.txt" ./local` |
+| `download-fid <fid>` | 直接通过 FID 获取下载链接，不解析文件路径（支持管道模式） | `kuake download-fid "fc36caac985b4baba3e2878be9d498fd"` |
 | `upload <file> <dest> [--max_upload_parallel N]` | 上传文件（上传进度输出到 stderr，支持并行上传） | `kuake upload "file.txt" "/file.txt"` 或 `kuake upload "file.txt" "/file.txt" --max_upload_parallel 4` |
 | `create <name> <pdir>` | 创建文件夹（pdir 为父目录路径，根目录使用 "/"） | `kuake create "test_folder" "/"` |
 | `move <src> <dest>` | 移动文件/文件夹 | `kuake move "/file.txt" "/folder/"` |
